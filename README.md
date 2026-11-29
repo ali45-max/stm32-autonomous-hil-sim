@@ -18,6 +18,7 @@ A Hardware-in-the-Loop (HIL) simulation and bare-metal embedded Vehicle Control 
 
 
 https://github.com/user-attachments/assets/1ab0c8f5-2996-4b8d-a832-60c3dbe680e2
+
 ---
 
 ## HD-Map Vector Projection Validation (OSM vs. 4K Navigation Engine)
