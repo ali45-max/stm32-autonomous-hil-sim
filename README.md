@@ -1,3 +1,7 @@
+
+
+
+
 ﻿# STM32F407 Bare-Metal VCU & 3D Autonomous Vehicle HIL Simulation
 
 ![MCU](https://img.shields.io/badge/VCU-STM32F407VGT6%20(50%C2%B5s%20Loop)-blue)
@@ -11,8 +15,9 @@ A Hardware-in-the-Loop (HIL) simulation and bare-metal embedded Vehicle Control 
 ### End-to-End Mission: 4K HD-Map Routing (`A*`), MPC Kinematic U-Turn & Live STM32 Telemetry
 - **Full-Stack Execution:** Interactive target selection on the 4K HD Navigation Map, global `A*` path planning, 360° LiDAR/SLAM obstacle-aware **MPC Kinematic U-Turn**, and live STM32F407 actuator oscilloscope telemetry (`PA4` DAC throttle, step/dir braking & steering).
 
-VIDEO_BURAYA_YAPISTIR
 
+
+https://github.com/user-attachments/assets/1ab0c8f5-2996-4b8d-a832-60c3dbe680e2
 ---
 
 ## HD-Map Vector Projection Validation (OSM vs. 4K Navigation Engine)
