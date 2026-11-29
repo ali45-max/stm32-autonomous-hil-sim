@@ -1,0 +1,16 @@
+﻿Scripts/
+Lib/
+Include/
+share/
+etc/
+pyvenv.cfg
+osm_tiles_cache/
+__pycache__/
+*.pyc
+*.csv
+*.log
+*.elf
+*.bin
+*.hex
+
+*.osm
