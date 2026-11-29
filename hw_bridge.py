@@ -6,18 +6,17 @@ import ctypes
 import csv
 from datetime import datetime
 
-# --- DONANIM & HABERLESME SABITLERI ---
 OPENOCD_HOST      = '127.0.0.1'
 OPENOCD_PORT      = 6666
-MAX_DAC_SCALE     = 52000
-DAC_DEADBAND      = 22500
-STEER_LIMIT_STEPS = 1200
-BRAKE_MAX_STEPS   = 800
+MAX_DAC_SCALE     = 56000
+DAC_DEADBAND      = 23200
+STEER_LIMIT_STEPS = 6400
+BRAKE_MAX_STEPS   = 4800
 
 hw_state = {
     'connected': False,
     'cmd': 'N',
-    'gear': 4,
+    'gear': 28,
     'signals': 0,
     'steer_target': 0,
     'stm32_dac': 0,
@@ -28,14 +27,12 @@ hw_state = {
     'running': True
 }
 
-# --- HIL FAULT INJECTION (ARIZA ENJEKSIYON DURUMLARI) ---
 fault_state = {
-    'lidar_noise': False,   # F1: LiDAR sensorune Gauss gurultusu ve kor nokta basar
-    'brake_fade': False,    # F2: Fren hidrolik basincini %60 dusurur
-    'hw_estop': False       # F3: Donanim seviyesinde E-STOP tetikler
+    'lidar_noise': False,
+    'brake_fade': False,
+    'hw_estop': False
 }
 
-# --- WINDOWS NATIVE XINPUT F710 ---
 class XINPUT_GAMEPAD(ctypes.Structure):
     _fields_ = [
         ("wButtons", ctypes.c_ushort),
@@ -71,7 +68,6 @@ class F710Controller:
                 print("[OK] Logitech F710 Native XInput Baglandi!")
 
     def poll(self):
-        """Returns: (active, steer_axis, rt, lt, brake_held, just_pressed_set)"""
         if self.dll is None:
             return False, 0.0, 0.0, 0.0, False, set()
 
@@ -103,7 +99,6 @@ class F710Controller:
         active = (abs(steer_axis) > 0.0) or (rt > 0.0) or (lt > 0.0) or brake_held
         return active, steer_axis, rt, lt, brake_held, just_pressed
 
-# --- OPENOCD SRAM THREAD ---
 def _send_openocd_cmd(sock, cmd_str):
     sock.sendall((cmd_str + '\x1a').encode('ascii'))
     data = b''
@@ -116,10 +111,11 @@ def _send_openocd_cmd(sock, cmd_str):
 
 def _openocd_loop():
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     try:
         sock.connect((OPENOCD_HOST, OPENOCD_PORT))
         hw_state['connected'] = True
-        print("[OK] STM32F407 OpenOCD 3D HIL Thread Baglandi!")
+        print("[OK] STM32F407 OpenOCD Hizli 3D HIL Thread Baglandi!")
     except Exception:
         print("[UYARI] OpenOCD bulunamadi! Offline HIL fizik modunda aciliyor...")
         hw_state['connected'] = False
@@ -130,16 +126,18 @@ def _openocd_loop():
         try:
             heartbeat = (heartbeat + 1) & 0xFFFFFFFF
             cmd_byte = ord('B') if fault_state['hw_estop'] else ord(hw_state['cmd'])
-            gear_val = hw_state['gear']
+            gear_val = max(1, min(50, int(hw_state['gear'])))
             sig_val  = 3 if fault_state['hw_estop'] else hw_state['signals']
-            st_u16   = hw_state['steer_target'] & 0xFFFF
+            st_clamped = max(-STEER_LIMIT_STEPS, min(STEER_LIMIT_STEPS, int(hw_state['steer_target'])))
+            st_u16   = st_clamped & 0xFFFF
+
+            word0_half = (gear_val << 8) | cmd_byte
+            word3_val  = (st_u16 << 16) | sig_val
 
             tcl_cmd = (
-                f"mwb 0x20010000 {cmd_byte}; "
-                f"mwb 0x20010001 {gear_val}; "
-                f"mww 0x20010004 {heartbeat}; "
-                f"mwb 0x2001000C {sig_val}; "
-                f"mwh 0x2001000E {st_u16}; "
+                f"mwh 0x20010000 0x{word0_half:04x}; "
+                f"mww 0x20010004 0x{heartbeat:08x}; "
+                f"mww 0x2001000C 0x{word3_val:08x}; "
                 f"read_memory 0x20010000 32 7"
             )
             resp = _send_openocd_cmd(sock, tcl_cmd)
@@ -153,7 +151,7 @@ def _openocd_loop():
         except Exception:
             hw_state['connected'] = False
             break
-        time.sleep(0.025)
+        time.sleep(0.008)
 
     try:
         _send_openocd_cmd(sock, f"mwb 0x20010000 {ord('B')}; mwb 0x2001000C 0")
@@ -166,7 +164,6 @@ def start_hil_bridge():
     t.start()
     return t
 
-# --- KARA KUTU (CSV TELEMETRI KAYDEDICI) ---
 class BlackBoxRecorder:
     def __init__(self):
         fname = f"hil_blackbox_{datetime.now().strftime('%H%M%S')}.csv"
